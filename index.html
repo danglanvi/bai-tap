@@ -121,6 +121,7 @@
       <div class="opts">
         <label><input type="checkbox" id="optShuffleA" checked> Đảo vị trí đáp án (bé không nhớ “cứ chọn B”)</label>
         <label><input type="checkbox" id="optShuffleQ"> Đảo thứ tự câu hỏi</label>
+        <label><input type="checkbox" id="optSound" checked> Âm thanh khi chọn đúng / sai 🔔</label>
         <label><input type="checkbox" id="optRead"> Tự đọc to câu hỏi 🔊</label>
       </div>
     </div>
@@ -485,6 +486,8 @@ function choose(i) {
   btns.forEach(b => b.disabled = true);
   btns[q.a].classList.add('ok');
   const right = i === q.a;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  playSound(right ? 'good' : 'bad');
   if (right) {
     S.score++;
     $('feedback').textContent = CHEERS[rnd(0, CHEERS.length - 1)];
@@ -502,7 +505,7 @@ function choose(i) {
 }
 
 function next() {
-  speechSynthesis && speechSynthesis.cancel && speechSynthesis.cancel();
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
   if (S.i < S.list.length - 1) { S.i++; renderQ(); } else finish();
 }
 
@@ -524,6 +527,34 @@ function finish() {
   $('retryWrongBtn').classList.toggle('hidden', S.wrong.length === 0);
   $('barFill').style.width = '100%';
   show('result');
+  if (pct >= .6) setTimeout(() => playSound('win'), 250);
+}
+
+/* ---------- Âm thanh đúng / sai (tạo bằng Web Audio, không cần file) ---------- */
+let AC = null;
+function tone(freq, start, dur, type = 'sine', vol = .25) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.exponentialRampToValueAtTime(vol, start + .02);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  o.connect(g).connect(AC.destination);
+  o.start(start); o.stop(start + dur + .05);
+}
+function playSound(kind) {
+  if (!$('optSound').checked) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const t = AC.currentTime + .02;
+    if (kind === 'good') {            // Đô – Mi – Son – Đô: vui, đi lên
+      [523, 659, 784, 1047].forEach((f, i) => tone(f, t + i * .09, .22, 'triangle', .3));
+    } else if (kind === 'bad') {      // hai nốt trầm đi xuống, nhẹ nhàng
+      tone(330, t, .22, 'sine', .28); tone(247, t + .2, .35, 'sine', .28);
+    } else if (kind === 'win') {      // chúc mừng khi hoàn thành tốt
+      [523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, t + i * .13, .28, 'triangle', .3));
+    }
+  } catch (e) { /* trình duyệt không hỗ trợ âm thanh: bỏ qua */ }
 }
 
 /* ---------- Đọc to (giọng tiếng Việt của máy, nếu có) ---------- */
