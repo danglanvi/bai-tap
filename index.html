@@ -532,6 +532,22 @@ function finish() {
 
 /* ---------- Âm thanh đúng / sai (tạo bằng Web Audio, không cần file) ---------- */
 let AC = null;
+/* iPhone: Web Audio mặc định bị tắt khi gạt nút im lặng → xin kênh "playback" (Safari 17+),
+   máy cũ hơn thì phát 1 đoạn im lặng bằng thẻ audio ở lần chạm đầu để chuyển kênh */
+if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch (e) {} }
+const SILENT = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+let silentOk = false;
+function unlockAudio() {
+  if (silentOk && AC && AC.state === 'running') return;   // đã mở khoá xong
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state !== 'running') AC.resume();
+    const src = AC.createBufferSource();
+    src.buffer = AC.createBuffer(1, 1, 22050); src.connect(AC.destination); src.start(0);
+  } catch (e) {}
+  if (!silentOk) try { new Audio(SILENT).play().then(() => { silentOk = true; }).catch(() => {}); } catch (e) {}
+}
+['touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { capture: true }));
 function tone(freq, start, dur, type = 'sine', vol = .25) {
   const o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.value = freq;
@@ -545,7 +561,7 @@ function playSound(kind) {
   if (!$('optSound').checked) return;
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
-    if (AC.state === 'suspended') AC.resume();
+    if (AC.state !== 'running') AC.resume();   // iPhone để 'interrupted' sau khi chuyển app
     const t = AC.currentTime + .02;
     if (kind === 'good') {            // Đô – Mi – Son – Đô: vui, đi lên
       [523, 659, 784, 1047].forEach((f, i) => tone(f, t + i * .09, .22, 'triangle', .3));
