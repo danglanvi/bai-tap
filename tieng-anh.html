@@ -134,7 +134,7 @@
 
   /* Luyện viết từ */
   .steps{display:flex;gap:6px;margin-bottom:10px}
-  .steps span{flex:1;text-align:center;font-size:15px;font-weight:800;padding:6px 4px;border-radius:999px;background:#F3EEE6;color:var(--muted)}
+  .steps span{flex:1;text-align:center;font-size:15px;font-weight:800;padding:6px 4px;border-radius:999px;background:#F3EEE6;color:var(--muted);white-space:nowrap}
   .steps span.on{background:var(--write);color:#fff}
   .steps span.done{background:var(--write-soft);color:var(--write)}
   .spell.big span{min-width:54px;height:72px;font-size:52px;border-color:transparent}
@@ -157,6 +157,7 @@
     h1{font-size:26px} .qtext{font-size:20px} .stage{font-size:90px} .engl{font-size:38px} .sent{font-size:24px}
     .vgrid{grid-template-columns:repeat(2,1fr)} .ans.pic{font-size:58px;min-height:110px}
     .spell span{min-width:38px;font-size:34px} .tile{width:50px;height:56px;font-size:28px}
+    .steps span{font-size:13px} #pBody .btn.sm{padding:10px 12px;font-size:17px;gap:4px}
   }
 </style>
 </head>
@@ -228,7 +229,7 @@
       <div class="count" id="pCount"></div>
     </div>
     <div class="card">
-      <div class="steps" id="pSteps"><span>① Nhìn &amp; nghe</span><span>② Tô chữ</span><span>③ Tự viết</span></div>
+      <div class="steps" id="pSteps"><span>① Xem &amp; nghe</span><span>② Tô chữ</span><span>③ Tự viết</span></div>
       <div id="pBody"></div>
       <div class="fb" id="pFb" aria-live="polite"></div>
       <div class="nav" id="pNav"><button class="btn" id="pNext">Tiếp ▶</button></div>
@@ -534,7 +535,7 @@ function renderStep(n) {
         return;
       }
       // sai: cho xem lại từ đúng 1,5 giây rồi bé viết lại
-      P.missed = true; P.locked = true; playSound('bad'); box.classList.add('no');
+      P.missed = true; P.locked = true; paint(); playSound('bad'); box.classList.add('no');
       $('pFb').className = 'fb bad'; $('pFb').innerHTML = `Chưa đúng. Nhìn kỹ nhé: <b>${x.w}</b>`;
       // xoá cho bé viết lại khi đánh vần xong (hoặc sau thời gian dự phòng nếu máy không phát được tiếng)
       let reset = false;
