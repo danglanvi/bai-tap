@@ -499,7 +499,7 @@ function renderStep(n) {
     $('pHear').onclick = () => say(x.w);
     $('pSpell').onclick = () => spell(x.w);
     nx.disabled = false; nx.textContent = 'Tô chữ ▶';
-    spell(x.w);
+    say(x.w);   // mặc định chỉ đọc từ; bé cần thì bấm 🔤 Đánh vần
   } else if (n === 2) {
     B.innerHTML = `<div id="pTrace"></div>
       <div class="row center" style="margin-top:12px"><button class="btn sm ghost" id="pClear">🧽 Xoá</button><button class="btn sm ghost" id="pHear">🔊 Nghe từ</button><button class="btn sm good" id="pDone">✅ Xong</button></div>`;
