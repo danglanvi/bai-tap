@@ -355,7 +355,7 @@ const MAKE = {
   ws: x => {
     let t; do { t = shuffle(x.w.split('')); } while (x.w.length > 1 && t.join('') === x.w);
     return { t:'ws', sk:'write', u:x.u, ref:x.id, ins:'Xếp chữ thành từ đúng', say:x.w, ans:x, tiles:t }; },
-  wt: U => ({ t:'wt', sk:'write', u:U.u, ref:'u' + U.u, ins:`Tô chữ ${U.L} theo nét chấm`, say:U.words.map(w => w[0]).join(', '), U }),
+  wt: U => ({ t:'wt', sk:'write', u:U.u, ref:'u' + U.u, ins:'Tô chữ cái theo nét chấm', say:U.words.map(w => w[0]).join(', '), U }),
 };
 const GEN = {
   listen:[['lw','w'], ['lt','w'], ['ls','s']],
@@ -603,7 +603,7 @@ function renderTrace(it, B) {
       if (k) { inkAll++; if (!m) inkOut++; }
     }
     const cov = total ? hit / total : 0, out = inkAll ? inkOut / inkAll : 1;
-    if (cov >= 0.5 && out < 0.6) { grade(true, 'Tô đẹp quá! ✨'); say(U.L[0] + '. ' + U.words.map(w => w[0]).join(', ')); }
+    if (cov >= 0.5 && out < 0.6) { grade(true, 'Tô đẹp quá! ✨'); say(it.say); }
     else { $('feedback').className = 'fb bad'; $('feedback').textContent = cov < 0.5 ? 'Bé tô theo nét chấm cho kín chữ nhé ✏️' : 'Bé tô gọn trong nét chấm nhé ✏️'; }
   };
 }
@@ -641,7 +641,7 @@ function renderSpeak(it, B) {
   mic.onclick = () => {
     if (S.done) return;
     if (REC) { REC.abort(); return; }
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    stopAll(true);
     const r = new SR(); REC = r; let fin = false;
     r.lang = 'en-US'; r.interimResults = false; r.maxAlternatives = 5;
     mic.textContent = '🎙️ Đang nghe…'; mic.classList.add('rec'); $('heard').textContent = '';
@@ -740,8 +740,45 @@ function pickVoices() {
   viVoice = vs.find(v => /^vi/i.test(v.lang)) || null;
 }
 if (TTS) { pickVoices(); speechSynthesis.onvoiceschanged = pickVoices; }
+
+/* ---------- File thu sẵn: audio/en/<slug>.m4a (giọng Samantha), audio/vi/<slug>.m4a (giọng Linh)
+   Giọng của máy hay đọc tiếng Anh bằng giọng Việt nên ưu tiên file; thiếu file mới dùng giọng máy.
+   Tạo lại file (máy Mac): node tao-am-thanh.js ---------- */
+const INS = ['Nghe và chọn hình đúng', 'Nghe và chọn từ đúng', 'Nghe câu và chọn hình đúng', 'Nhìn hình, nói từ tiếng Anh',
+  'Nhìn hình, nói cả câu', 'Đọc từ và chọn hình đúng', 'Nhìn hình, chọn từ điền vào chỗ trống', 'Đọc câu và chọn hình đúng',
+  'Chọn chữ cái còn thiếu', 'Xếp chữ thành từ đúng', 'Tô chữ cái theo nét chấm'];
+const slug = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const CLIPS = new Set([...WORDS.map(x => 'en/' + slug(x.w)), ...SENTS.map(x => 'en/' + slug(x.s)), ...INS.map(s => 'vi/' + slug(s))]);
+const PLAYER = new Audio();
+let QUEUE = [], playerOk = false;
+function playClips(keys, fallback) {
+  QUEUE = keys.slice();
+  const nextClip = () => {
+    const k = QUEUE.shift(); if (!k) return;
+    PLAYER.src = `audio/${k}.m4a`;
+    PLAYER.defaultPlaybackRate = PLAYER.playbackRate = k.startsWith('en/') && $('optSlow').checked ? .85 : 1;
+    PLAYER.play().then(() => { playerOk = true; }).catch(() => {});
+  };
+  PLAYER.onended = () => setTimeout(nextClip, 250);
+  PLAYER.onerror = () => { QUEUE = []; fallback(); };
+  nextClip();
+}
+// iPhone: thẻ audio phải được phát lần đầu trong một lần chạm thì về sau mới tự phát được
+['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => {
+  if (playerOk || !PLAYER.paused) return;
+  PLAYER.src = SILENT; PLAYER.play().then(() => { playerOk = true; }).catch(() => {});
+}, { capture: true }));
+
+/* Đọc 1 câu, hoặc chuỗi "ball, bike, book" thành từng file nối nhau */
 function say(text, lang = 'en') {
-  if (!TTS || !text) return;
+  if (!text) return;
+  stopAll(true);
+  const dir = lang === 'en' ? 'en/' : 'vi/', whole = dir + slug(text), parts = text.split(/,\s*/).map(p => dir + slug(p));
+  const keys = CLIPS.has(whole) ? [whole] : parts.every(k => CLIPS.has(k)) ? parts : null;
+  if (keys) playClips(keys, () => speak(text, lang)); else speak(text, lang);
+}
+function speak(text, lang) {
+  if (!TTS) return;
   const u = new SpeechSynthesisUtterance(text);
   if (lang === 'en') { u.lang = enVoice ? enVoice.lang : 'en-US'; if (enVoice) u.voice = enVoice; u.rate = $('optSlow').checked ? .7 : .9; }
   else { u.lang = 'vi-VN'; if (viVoice) u.voice = viVoice; u.rate = .95; }
@@ -749,12 +786,13 @@ function say(text, lang = 'en') {
   if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(() => speechSynthesis.speak(u), 80); }
   else speechSynthesis.speak(u);
 }
-function stopAll() {
+function stopAll(keepMic) {
   if (TTS) speechSynthesis.cancel();
-  if (REC) { try { REC.abort(); } catch (e) {} REC = null; }
+  QUEUE = []; PLAYER.onended = PLAYER.onerror = null;
+  if (!PLAYER.paused) PLAYER.pause();
+  if (!keepMic && REC) { try { REC.abort(); } catch (e) {} REC = null; }
 }
 refreshHome();
-if (!TTS) $('startNote').textContent = 'Máy này không có giọng đọc, phần Nghe sẽ không phát được tiếng.';
 </script>
 </body>
 </html>
