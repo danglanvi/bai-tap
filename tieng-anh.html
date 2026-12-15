@@ -138,6 +138,8 @@
   .steps span.on{background:var(--write);color:#fff}
   .steps span.done{background:var(--write-soft);color:var(--write)}
   .steps i{font-style:normal}
+  .spell.hint{margin:0 0 8px}
+  .spell.hint span{min-width:34px;height:44px;font-size:30px;color:var(--write)}
   .reveal{text-align:center;margin:10px 0 0}
   .reveal .engl{margin:0;color:var(--good)}
   .spell.big span{min-width:54px;height:72px;font-size:52px;border-color:transparent}
@@ -520,11 +522,24 @@ function renderStep(n) {
   } else if (n === 3) {
     // Viết tự do: chỉ có hình + tiếng, giấy kẻ dòng trống; viết xong mới mở chữ mẫu để bé tự so
     B.innerHTML = `<div class="stage sm">${pic(x.e)}</div>
+      <div class="spell hint hidden" id="pHint">${x.w.split('').map(() => '<span></span>').join('')}</div>
       <div id="pFree"></div>
       <div class="reveal hidden" id="pReveal"><span class="note">Chữ mẫu:</span><p class="engl">${x.w}</p></div>
-      <div class="row center" style="margin-top:12px"><button class="btn sm ghost" id="pClear">🧽 Xoá</button><button class="btn sm ghost" id="pHear">🔊 Nghe từ</button><button class="btn sm good" id="pDone">👀 So chữ mẫu</button></div>`;
+      <div class="row center" style="margin-top:12px"><button class="btn sm ghost" id="pClear">🧽 Xoá</button><button class="btn sm ghost" id="pHear">🔊 Nghe từ</button><button class="btn sm ghost" id="pHintBtn">💡 Gợi ý</button><button class="btn sm good" id="pDone">👀 So chữ mẫu</button></div>`;
     const fc = traceCanvas($('pFree'), x.w, 180, () => P.locked, true);
     $('pHear').onclick = () => say(x.w);
+    // Gợi ý: mỗi lần bấm mở thêm 1 chữ cái (và đọc tên chữ đó), bé chỉ xem phần mình quên
+    let shown = 0;
+    $('pHintBtn').onclick = () => {
+      if (shown >= x.w.length) return;
+      const c = x.w[shown], hb = [...$('pHint').children];
+      $('pHint').classList.remove('hidden');
+      hb[shown].textContent = c; hb.forEach((b, i) => b.classList.toggle('now', i === shown));
+      shown++;
+      if (shown === x.w.length) $('pHintBtn').disabled = true;
+      stopAll(true);
+      CLIPS.has('en/letter-' + c) ? playClips(['en/letter-' + c], () => speak(c.toUpperCase(), 'en')) : speak(c.toUpperCase(), 'en');
+    };
     $('pClear').onclick = () => { fc.clear(); P.locked = false; $('pReveal').classList.add('hidden'); $('pFb').textContent = ''; };
     $('pDone').onclick = () => {
       if (!fc.hasInk()) { $('pFb').className = 'fb bad'; $('pFb').textContent = 'Bé viết từ vào khung trước nhé ✏️'; return; }
