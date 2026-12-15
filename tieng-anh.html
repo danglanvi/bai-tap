@@ -137,6 +137,9 @@
   .steps span{flex:1;text-align:center;font-size:15px;font-weight:800;padding:6px 4px;border-radius:999px;background:#F3EEE6;color:var(--muted);white-space:nowrap}
   .steps span.on{background:var(--write);color:#fff}
   .steps span.done{background:var(--write-soft);color:var(--write)}
+  .steps i{font-style:normal}
+  .reveal{text-align:center;margin:10px 0 0}
+  .reveal .engl{margin:0;color:var(--good)}
   .spell.big span{min-width:54px;height:72px;font-size:52px;border-color:transparent}
   .spell span.now{color:#D93A2B !important;transform:scale(1.2);transition:transform .15s}
   .pdone{list-style:none;padding:0;margin:0}
@@ -157,7 +160,8 @@
     h1{font-size:26px} .qtext{font-size:20px} .stage{font-size:90px} .engl{font-size:38px} .sent{font-size:24px}
     .vgrid{grid-template-columns:repeat(2,1fr)} .ans.pic{font-size:58px;min-height:110px}
     .spell span{min-width:38px;font-size:34px} .tile{width:50px;height:56px;font-size:28px}
-    .steps span{font-size:13px} #pBody .btn.sm{padding:10px 12px;font-size:17px;gap:4px}
+    .steps span{font-size:13px} .steps span.on{flex:3} .steps span:not(.on) i{display:none}
+    #pBody .btn.sm{padding:10px 12px;font-size:17px;gap:4px}
   }
 </style>
 </head>
@@ -229,7 +233,7 @@
       <div class="count" id="pCount"></div>
     </div>
     <div class="card">
-      <div class="steps" id="pSteps"><span>① Xem &amp; nghe</span><span>② Tô chữ</span><span>③ Tự viết</span></div>
+      <div class="steps" id="pSteps"><span>①<i> Xem &amp; nghe</i></span><span>②<i> Tô chữ</i></span><span>③<i> Viết tự do</i></span><span>④<i> Tự viết</i></span></div>
       <div id="pBody"></div>
       <div class="fb" id="pFb" aria-live="polite"></div>
       <div class="nav" id="pNav"><button class="btn" id="pNext">Tiếp ▶</button></div>
@@ -477,7 +481,7 @@ $('learnBody').onclick = e => {
   const b = e.target.closest('[data-say]'); if (b) say(b.dataset.say);
 };
 
-/* ---------- Luyện viết từ: ① Nhìn & nghe đánh vần → ② Tô cả từ → ③ Che từ, tự xếp chữ (có chữ thừa) ---------- */
+/* ---------- Luyện viết từ: ① Xem & nghe → ② Tô cả từ → ③ Viết tự do (không gợi ý) → ④ Che từ, tự xếp chữ (có chữ thừa) ---------- */
 const P = { words:[], i:0, step:1, ok:[], missed:false, locked:false };
 const EXTRA = 'abcdefghiklmnoprstu';
 function startPractice(words) { P.words = words; P.i = 0; P.ok = []; show('practice'); renderStep(1); }
@@ -485,7 +489,7 @@ function renderStep(n) {
   stopAll();
   const x = P.words[P.i], B = $('pBody');
   P.step = n; P.locked = false; if (n === 1) P.missed = false;
-  $('pBar').style.width = ((P.i + (n - 1) / 3) / P.words.length * 100) + '%';
+  $('pBar').style.width = ((P.i + (n - 1) / 4) / P.words.length * 100) + '%';
   $('pCount').textContent = `${P.i + 1}/${P.words.length}`;
   $('pSteps').classList.remove('hidden'); $('pNav').classList.remove('hidden');
   [...$('pSteps').children].forEach((s, i) => { s.className = i + 1 === n ? 'on' : i + 1 < n ? 'done' : ''; });
@@ -512,7 +516,24 @@ function renderStep(n) {
       if (r === 'ok') { P.locked = true; playSound('good'); $('pFb').className = 'fb good'; $('pFb').textContent = 'Tô đẹp quá! ✨ Giờ bé tự viết nhé'; nx.disabled = false; say(x.w); }
       else { $('pFb').className = 'fb bad'; $('pFb').textContent = r; }
     };
+    nx.disabled = true; nx.textContent = 'Viết tự do ▶';
+  } else if (n === 3) {
+    // Viết tự do: chỉ có hình + tiếng, giấy kẻ dòng trống; viết xong mới mở chữ mẫu để bé tự so
+    B.innerHTML = `<div class="stage sm">${pic(x.e)}</div>
+      <div id="pFree"></div>
+      <div class="reveal hidden" id="pReveal"><span class="note">Chữ mẫu:</span><p class="engl">${x.w}</p></div>
+      <div class="row center" style="margin-top:12px"><button class="btn sm ghost" id="pClear">🧽 Xoá</button><button class="btn sm ghost" id="pHear">🔊 Nghe từ</button><button class="btn sm good" id="pDone">👀 So chữ mẫu</button></div>`;
+    const fc = traceCanvas($('pFree'), x.w, 180, () => P.locked, true);
+    $('pHear').onclick = () => say(x.w);
+    $('pClear').onclick = () => { fc.clear(); P.locked = false; $('pReveal').classList.add('hidden'); $('pFb').textContent = ''; };
+    $('pDone').onclick = () => {
+      if (!fc.hasInk()) { $('pFb').className = 'fb bad'; $('pFb').textContent = 'Bé viết từ vào khung trước nhé ✏️'; return; }
+      P.locked = true; $('pReveal').classList.remove('hidden');
+      $('pFb').className = 'fb'; $('pFb').textContent = 'Bé so xem viết giống chưa? Chưa giống thì bấm 🧽 Xoá viết lại nhé';
+      nx.disabled = false; say(x.w);
+    };
     nx.disabled = true; nx.textContent = 'Tự viết ▶';
+    say(x.w);
   } else {
     let tiles; do { tiles = shuffle([...x.w, ...shuffle(EXTRA.split('').filter(c => !x.w.includes(c))).slice(0, 2)]); } while (tiles.join('').startsWith(x.w));
     const picked = [];
@@ -539,7 +560,7 @@ function renderStep(n) {
       $('pFb').className = 'fb bad'; $('pFb').innerHTML = `Chưa đúng. Nhìn kỹ nhé: <b>${x.w}</b>`;
       // xoá cho bé viết lại khi đánh vần xong (hoặc sau thời gian dự phòng nếu máy không phát được tiếng)
       let reset = false;
-      const again = () => { if (reset || P.step !== 3 || P.words[P.i] !== x) return; reset = true;
+      const again = () => { if (reset || P.step !== 4 || P.words[P.i] !== x) return; reset = true;
         picked.length = 0; P.locked = false; box.classList.remove('ok'); $('pFb').textContent = 'Bé viết lại nào ✏️'; $('pFb').className = 'fb'; paint(); };
       setTimeout(() => { boxes.forEach((b, i) => b.textContent = x.w[i]); box.classList.replace('no', 'ok'); spell(x.w, () => setTimeout(again, 600)); }, 500);
       setTimeout(again, 2500 + x.w.length * 1300);
@@ -551,7 +572,7 @@ function renderStep(n) {
   }
 }
 $('pNext').onclick = () => {
-  if (P.step < 3) return renderStep(P.step + 1);
+  if (P.step < 4) return renderStep(P.step + 1);
   if (++P.i < P.words.length) return renderStep(1);
   finishPractice();
 };
@@ -686,7 +707,7 @@ function renderSpell(it, B) {
 
 /* Khung tô chữ dùng chung: vẽ chữ nét chấm trên dòng kẻ, bé tô bằng ngón tay.
    check() đo phần chữ được tô phủ (cov) và phần mực lem ra ngoài (out). */
-function traceCanvas(box, text, H, locked) {
+function traceCanvas(box, text, H, locked, free) {
   const c = document.createElement('canvas'); c.className = 'trace'; box.appendChild(c);
   const W = box.clientWidth, dpr = window.devicePixelRatio || 1;
   c.width = W * dpr; c.height = H * dpr; c.style.height = H + 'px';
@@ -695,16 +716,20 @@ function traceCanvas(box, text, H, locked) {
   mask.width = ink.width = W; mask.height = ink.height = H;
   const mg = mask.getContext('2d'), ig = ink.getContext('2d');
   const fs = Math.min(H * 0.78, W / (text.length * 0.6 + 0.4)), font = `900 ${fs}px Nunito, sans-serif`;
-  let strokes = [], lw = Math.max(fs * 0.12, 11), y = H / 2;
+  let strokes = [], lw = free ? 9 : Math.max(fs * 0.12, 11), y = H / 2;
   const guide = () => {
     g.clearRect(0, 0, W, H);
     g.strokeStyle = '#E7DCF7'; g.lineWidth = 1.5;
     [0.2, 0.4, 0.6, 0.8].forEach(p => { g.beginPath(); g.moveTo(0, H * p); g.lineTo(W, H * p); g.stroke(); });
     g.font = font; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    if (free) return drawInk();
     const m = g.measureText(text); y = H / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
     g.fillStyle = '#F3EEE6'; g.fillText(text, W / 2, y);
     g.setLineDash([7, 7]); g.strokeStyle = '#B9A88F'; g.lineWidth = 2.5; g.strokeText(text, W / 2, y); g.setLineDash([]);
     mg.clearRect(0, 0, W, H); mg.font = font; mg.textAlign = 'center'; mg.fillStyle = '#000'; mg.fillText(text, W / 2, y);
+    drawInk();
+  };
+  const drawInk = () => {
     g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#7C4DDB'; g.lineWidth = lw;
     strokes.forEach(s => { g.beginPath(); s.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); if (s.length === 1) g.lineTo(s[0][0] + .1, s[0][1]); g.stroke(); });
   };
@@ -718,6 +743,7 @@ function traceCanvas(box, text, H, locked) {
   (document.fonts ? document.fonts.load(font) : Promise.resolve()).then(guide, guide);
   return {
     clear() { strokes = []; ig.clearRect(0, 0, W, H); guide(); },
+    hasInk: () => strokes.length > 0,
     check() {
       const md = mg.getImageData(0, 0, W, H).data, id = ig.getImageData(0, 0, W, H).data;
       let total = 0, hit = 0, inkAll = 0, inkOut = 0;
