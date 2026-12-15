@@ -132,6 +132,18 @@
   .wordline{text-align:center;font-size:22px;font-weight:800;margin:10px 0 0}
   .wordline b{margin:0 8px}
 
+  /* Luyện viết từ */
+  .steps{display:flex;gap:6px;margin-bottom:10px}
+  .steps span{flex:1;text-align:center;font-size:15px;font-weight:800;padding:6px 4px;border-radius:999px;background:#F3EEE6;color:var(--muted)}
+  .steps span.on{background:var(--write);color:#fff}
+  .steps span.done{background:var(--write-soft);color:var(--write)}
+  .spell.big span{min-width:54px;height:72px;font-size:52px;border-color:transparent}
+  .spell span.now{color:#D93A2B !important;transform:scale(1.2);transition:transform .15s}
+  .pdone{list-style:none;padding:0;margin:0}
+  .pdone li{display:flex;align-items:center;gap:12px;border-top:2px dashed var(--line);padding:8px 0;font-size:24px;font-weight:900}
+  .pdone .p{font-size:40px;width:52px;text-align:center}
+  .pdone small{margin-left:auto;font-size:16px;font-weight:800}
+
   /* Kết quả */
   .stars{font-size:56px;text-align:center;letter-spacing:6px}
   .score{text-align:center;font-size:30px;font-weight:900;margin:4px 0 2px}
@@ -206,6 +218,21 @@
     </div>
     <div id="learnBody"></div>
     <button class="btn block" id="learnGo">Học xong, làm bài luyện 4 kỹ năng ▶</button>
+  </section>
+
+  <!-- ===== Luyện viết từ (mở từ thẻ Học từ) ===== -->
+  <section id="practice" class="hidden">
+    <div class="top">
+      <button class="say" id="pBack" aria-label="Về thẻ học từ">✕</button>
+      <div class="bar"><i id="pBar"></i></div>
+      <div class="count" id="pCount"></div>
+    </div>
+    <div class="card">
+      <div class="steps" id="pSteps"><span>① Nhìn &amp; nghe</span><span>② Tô chữ</span><span>③ Tự viết</span></div>
+      <div id="pBody"></div>
+      <div class="fb" id="pFb" aria-live="polite"></div>
+      <div class="nav" id="pNav"><button class="btn" id="pNext">Tiếp ▶</button></div>
+    </div>
   </section>
 
   <!-- ===== Làm bài ===== -->
@@ -414,7 +441,7 @@ $('presets').onclick = e => { const b = e.target.closest('.chip'); if (!b) retur
 $('skills').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; ui.skill = b.dataset.k; refreshHome(); };
 $('counts').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; ui.n = +b.dataset.n; refreshHome(); };
 
-function show(id) { ['home','learn','quiz','result'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); }
+function show(id) { ['home','learn','practice','quiz','result'].forEach(s => $(s).classList.toggle('hidden', s !== id)); window.scrollTo(0, 0); }
 
 $('startBtn').onclick = () => {
   const units = [...ui.units].sort((a, b) => a - b);
@@ -437,13 +464,113 @@ function renderLearn(units) {
         <div class="lt"><span class="pill">Vocabulary</span><button class="say" data-say="${U.words.map(w => w[0]).join(', ')}">🔊 Cả bài</button>
           <span class="letter">${U.L} <i>${U.snd}</i></span></div>
         <div class="vgrid">${U.words.map(([w, e, vi]) => `<button class="vcard" data-say="${w}">${pic(e)}<b>${hl(w, U.L[1])}</b><small>${vi}</small></button>`).join('')}</div>
+        <button class="btn sm block" data-write="${U.u}" style="background:var(--write);margin-bottom:14px">✍️ Luyện viết ${U.words.length} từ này</button>
         <div class="lt"><span class="pill">Sentence</span></div>
         <p class="frame">${U.frame.replace(/___/g, '<span class="blank">____</span>')}</p>
         <div class="slist">${ss.map(s => `<button class="sline" data-say="${esc(s.s)}">🔊 ${esc(s.s)}<span class="p">${pic(s.e)}</span></button>`).join('')}</div>
       </div></div>`;
   }).join('');
 }
-$('learnBody').onclick = e => { const b = e.target.closest('[data-say]'); if (b) say(b.dataset.say); };
+$('learnBody').onclick = e => {
+  const w = e.target.closest('[data-write]'); if (w) { startPractice(WORDS.filter(x => x.u === +w.dataset.write)); return; }
+  const b = e.target.closest('[data-say]'); if (b) say(b.dataset.say);
+};
+
+/* ---------- Luyện viết từ: ① Nhìn & nghe đánh vần → ② Tô cả từ → ③ Che từ, tự xếp chữ (có chữ thừa) ---------- */
+const P = { words:[], i:0, step:1, ok:[], missed:false, locked:false };
+const EXTRA = 'abcdefghiklmnoprstu';
+function startPractice(words) { P.words = words; P.i = 0; P.ok = []; show('practice'); renderStep(1); }
+function renderStep(n) {
+  stopAll();
+  const x = P.words[P.i], B = $('pBody');
+  P.step = n; P.locked = false; if (n === 1) P.missed = false;
+  $('pBar').style.width = ((P.i + (n - 1) / 3) / P.words.length * 100) + '%';
+  $('pCount').textContent = `${P.i + 1}/${P.words.length}`;
+  $('pSteps').classList.remove('hidden'); $('pNav').classList.remove('hidden');
+  [...$('pSteps').children].forEach((s, i) => { s.className = i + 1 === n ? 'on' : i + 1 < n ? 'done' : ''; });
+  $('pFb').textContent = ''; $('pFb').className = 'fb';
+  const nx = $('pNext');
+  if (n === 1) {
+    B.innerHTML = `<div class="stage sm">${pic(x.e)}</div>
+      <div class="spell big" id="pWord">${x.w.split('').map(c => `<span>${c}</span>`).join('')}</div>
+      <p class="note" style="text-align:center;margin:0 0 10px">${x.vi}</p>
+      <div class="row center"><button class="btn sm ghost" id="pHear">🔊 Nghe từ</button><button class="btn sm ghost" id="pSpell">🔤 Đánh vần</button></div>`;
+    $('pHear').onclick = () => say(x.w);
+    $('pSpell').onclick = () => spell(x.w);
+    nx.disabled = false; nx.textContent = 'Tô chữ ▶';
+    spell(x.w);
+  } else if (n === 2) {
+    B.innerHTML = `<div id="pTrace"></div>
+      <div class="row center" style="margin-top:12px"><button class="btn sm ghost" id="pClear">🧽 Xoá</button><button class="btn sm ghost" id="pHear">🔊 Nghe từ</button><button class="btn sm good" id="pDone">✅ Xong</button></div>`;
+    const tc = traceCanvas($('pTrace'), x.w, 200, () => P.locked);
+    $('pClear').onclick = () => { if (!P.locked) tc.clear(); };
+    $('pHear').onclick = () => say(x.w);
+    $('pDone').onclick = () => {
+      if (P.locked) return;
+      const r = tc.check();
+      if (r === 'ok') { P.locked = true; playSound('good'); $('pFb').className = 'fb good'; $('pFb').textContent = 'Tô đẹp quá! ✨ Giờ bé tự viết nhé'; nx.disabled = false; say(x.w); }
+      else { $('pFb').className = 'fb bad'; $('pFb').textContent = r; }
+    };
+    nx.disabled = true; nx.textContent = 'Tự viết ▶';
+  } else {
+    let tiles; do { tiles = shuffle([...x.w, ...shuffle(EXTRA.split('').filter(c => !x.w.includes(c))).slice(0, 2)]); } while (tiles.join('').startsWith(x.w));
+    const picked = [];
+    B.innerHTML = `<div class="stage sm">${pic(x.e)}</div>
+      <div class="spell" id="pSpellBox">${x.w.split('').map(() => '<span></span>').join('')}</div>
+      <div class="tiles" id="pTiles">${tiles.map((c, i) => `<button class="tile" data-i="${i}">${c}</button>`).join('')}</div>
+      <div class="row center"><button class="btn sm ghost" id="pBackLetter">⌫ Xoá</button><button class="btn sm ghost" id="pHear">🔊 Nghe từ</button></div>`;
+    const box = $('pSpellBox'), boxes = [...box.children], tb = [...$('pTiles').children];
+    const paint = () => { boxes.forEach((b, i) => { b.textContent = picked[i] !== undefined ? tiles[picked[i]] : ''; b.classList.toggle('on', picked[i] !== undefined); });
+      tb.forEach((t, i) => t.disabled = P.locked || picked.includes(i)); };
+    $('pTiles').onclick = e => {
+      const t = e.target.closest('.tile'); if (!t || P.locked || picked.length >= x.w.length) return;
+      picked.push(+t.dataset.i); paint();
+      if (picked.length < x.w.length) return;
+      if (picked.map(i => tiles[i]).join('') === x.w) {
+        P.locked = true; P.ok[P.i] = !P.missed; box.classList.add('ok'); paint();
+        playSound('good'); say(x.w);
+        $('pFb').className = 'fb good'; $('pFb').textContent = P.missed ? 'Viết đúng rồi! Lần sau bé nhớ ngay nhé 💪' : PRAISE[Math.random() * PRAISE.length | 0];
+        nx.disabled = false; nx.textContent = P.i < P.words.length - 1 ? 'Từ tiếp ▶' : 'Xong 🏁';
+        return;
+      }
+      // sai: cho xem lại từ đúng 1,5 giây rồi bé viết lại
+      P.missed = true; P.locked = true; playSound('bad'); box.classList.add('no');
+      $('pFb').className = 'fb bad'; $('pFb').innerHTML = `Chưa đúng. Nhìn kỹ nhé: <b>${x.w}</b>`;
+      // xoá cho bé viết lại khi đánh vần xong (hoặc sau thời gian dự phòng nếu máy không phát được tiếng)
+      let reset = false;
+      const again = () => { if (reset || P.step !== 3 || P.words[P.i] !== x) return; reset = true;
+        picked.length = 0; P.locked = false; box.classList.remove('ok'); $('pFb').textContent = 'Bé viết lại nào ✏️'; $('pFb').className = 'fb'; paint(); };
+      setTimeout(() => { boxes.forEach((b, i) => b.textContent = x.w[i]); box.classList.replace('no', 'ok'); spell(x.w, () => setTimeout(again, 600)); }, 500);
+      setTimeout(again, 2500 + x.w.length * 1300);
+    };
+    $('pBackLetter').onclick = () => { if (P.locked) return; picked.pop(); paint(); };
+    $('pHear').onclick = () => say(x.w);
+    nx.disabled = true; nx.textContent = 'Từ tiếp ▶';
+    say(x.w);
+  }
+}
+$('pNext').onclick = () => {
+  if (P.step < 3) return renderStep(P.step + 1);
+  if (++P.i < P.words.length) return renderStep(1);
+  finishPractice();
+};
+function finishPractice() {
+  stopAll();
+  P.words.forEach((x, i) => { if (P.ok[i]) wrongIds.delete(x.id); else wrongIds.add(x.id); });
+  saveWrong();
+  const good = P.ok.filter(Boolean).length, miss = P.words.filter((_, i) => !P.ok[i]);
+  if (good === P.words.length) playSound('win');
+  $('pBar').style.width = '100%';
+  $('pSteps').classList.add('hidden'); $('pNav').classList.add('hidden');
+  $('pFb').textContent = '';
+  $('pBody').innerHTML = `<div class="stars">${good === P.words.length ? '⭐⭐⭐' : good ? '⭐' : '💪'}</div>
+    <div class="score">Bé tự viết đúng ngay ${good}/${P.words.length} từ</div>
+    <ul class="pdone">${P.words.map((x, i) => `<li><span class="p">${pic(x.e)}</span>${x.w}<small>${P.ok[i] ? '✅ Nhớ rồi' : '🔁 Luyện thêm'}</small></li>`).join('')}</ul>
+    <div class="nav">${miss.length ? '<button class="btn" id="pAgain">Luyện lại từ chưa nhớ</button>' : ''}<button class="btn ghost" id="pLearn">Về thẻ học từ</button></div>`;
+  if (miss.length) $('pAgain').onclick = () => startPractice(miss);
+  $('pLearn').onclick = () => { show('learn'); };
+}
+$('pBack').onclick = () => { stopAll(); show('learn'); };
 $('learnBack').onclick = () => { stopAll(); refreshHome(); show('home'); };
 $('learnGo').onclick = () => { stopAll(); ui.skill = 'mix'; refreshHome(); $('startBtn').click(); };
 
@@ -556,55 +683,68 @@ function renderSpell(it, B) {
   };
 }
 
-/* Viết: tô chữ cái bằng ngón tay, đo độ phủ nét */
-function renderTrace(it, B) {
-  const U = it.U, l = U.L[1];
-  B.innerHTML = `<div id="tbox"></div>
-    <p class="wordline">${U.words.map(w => `<b>${hl(w[0], l)}</b>`).join('')}</p>
-    <div class="row center" style="margin-top:12px"><button class="btn sm ghost" id="bClear">🧽 Xoá</button><button class="btn sm ghost" id="bSkip">Bỏ qua</button><button class="btn sm good" id="bDone">✅ Xong</button></div>`;
-  const box = $('tbox'), c = document.createElement('canvas'); c.className = 'trace'; box.appendChild(c);
-  const W = box.clientWidth, H = 240, dpr = window.devicePixelRatio || 1;
+/* Khung tô chữ dùng chung: vẽ chữ nét chấm trên dòng kẻ, bé tô bằng ngón tay.
+   check() đo phần chữ được tô phủ (cov) và phần mực lem ra ngoài (out). */
+function traceCanvas(box, text, H, locked) {
+  const c = document.createElement('canvas'); c.className = 'trace'; box.appendChild(c);
+  const W = box.clientWidth, dpr = window.devicePixelRatio || 1;
   c.width = W * dpr; c.height = H * dpr; c.style.height = H + 'px';
   const g = c.getContext('2d'); g.scale(dpr, dpr);
   const mask = document.createElement('canvas'), ink = document.createElement('canvas');
   mask.width = ink.width = W; mask.height = ink.height = H;
   const mg = mask.getContext('2d'), ig = ink.getContext('2d');
-  const fs = Math.min(H * 0.78, W / 1.6), font = `900 ${fs}px Nunito, sans-serif`;
-  let strokes = [], lw = fs * 0.12, y = H / 2;
+  const fs = Math.min(H * 0.78, W / (text.length * 0.6 + 0.4)), font = `900 ${fs}px Nunito, sans-serif`;
+  let strokes = [], lw = Math.max(fs * 0.12, 11), y = H / 2;
   const guide = () => {
     g.clearRect(0, 0, W, H);
     g.strokeStyle = '#E7DCF7'; g.lineWidth = 1.5;
     [0.2, 0.4, 0.6, 0.8].forEach(p => { g.beginPath(); g.moveTo(0, H * p); g.lineTo(W, H * p); g.stroke(); });
     g.font = font; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    const m = g.measureText(U.L); y = H / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-    g.fillStyle = '#F3EEE6'; g.fillText(U.L, W / 2, y);
-    g.setLineDash([7, 7]); g.strokeStyle = '#B9A88F'; g.lineWidth = 2.5; g.strokeText(U.L, W / 2, y); g.setLineDash([]);
-    mg.clearRect(0, 0, W, H); mg.font = font; mg.textAlign = 'center'; mg.fillStyle = '#000'; mg.fillText(U.L, W / 2, y);
+    const m = g.measureText(text); y = H / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+    g.fillStyle = '#F3EEE6'; g.fillText(text, W / 2, y);
+    g.setLineDash([7, 7]); g.strokeStyle = '#B9A88F'; g.lineWidth = 2.5; g.strokeText(text, W / 2, y); g.setLineDash([]);
+    mg.clearRect(0, 0, W, H); mg.font = font; mg.textAlign = 'center'; mg.fillStyle = '#000'; mg.fillText(text, W / 2, y);
     g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#7C4DDB'; g.lineWidth = lw;
     strokes.forEach(s => { g.beginPath(); s.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); if (s.length === 1) g.lineTo(s[0][0] + .1, s[0][1]); g.stroke(); });
   };
   ig.lineCap = ig.lineJoin = 'round'; ig.strokeStyle = '#000'; ig.lineWidth = lw;
   const pt = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   let cur = null;
-  c.onpointerdown = e => { if (S.done) return; c.setPointerCapture(e.pointerId); cur = [pt(e)]; strokes.push(cur); guide(); };
+  c.onpointerdown = e => { if (locked()) return; c.setPointerCapture(e.pointerId); cur = [pt(e)]; strokes.push(cur); guide(); };
   c.onpointermove = e => { if (!cur) return; const p = pt(e), q = cur[cur.length - 1]; cur.push(p);
     [g, ig].forEach(x => { x.beginPath(); x.moveTo(q[0], q[1]); x.lineTo(p[0], p[1]); x.stroke(); }); };
   c.onpointerup = c.onpointercancel = () => { cur = null; };
   (document.fonts ? document.fonts.load(font) : Promise.resolve()).then(guide, guide);
-  $('bClear').onclick = () => { if (S.done) return; strokes = []; ig.clearRect(0, 0, W, H); guide(); };
+  return {
+    clear() { strokes = []; ig.clearRect(0, 0, W, H); guide(); },
+    check() {
+      const md = mg.getImageData(0, 0, W, H).data, id = ig.getImageData(0, 0, W, H).data;
+      let total = 0, hit = 0, inkAll = 0, inkOut = 0;
+      for (let i = 3; i < md.length; i += 16) {
+        const m = md[i] > 128, k = id[i] > 0;
+        if (m) { total++; if (k) hit++; }
+        if (k) { inkAll++; if (!m) inkOut++; }
+      }
+      const cov = total ? hit / total : 0, out = inkAll ? inkOut / inkAll : 1;
+      return cov >= 0.5 && out < 0.6 ? 'ok' : cov < 0.5 ? 'Bé tô theo nét chấm cho kín chữ nhé ✏️' : 'Bé tô gọn trong nét chấm nhé ✏️';
+    },
+  };
+}
+
+/* Viết: tô chữ cái bằng ngón tay, đo độ phủ nét */
+function renderTrace(it, B) {
+  const U = it.U, l = U.L[1];
+  B.innerHTML = `<div id="tbox"></div>
+    <p class="wordline">${U.words.map(w => `<b>${hl(w[0], l)}</b>`).join('')}</p>
+    <div class="row center" style="margin-top:12px"><button class="btn sm ghost" id="bClear">🧽 Xoá</button><button class="btn sm ghost" id="bSkip">Bỏ qua</button><button class="btn sm good" id="bDone">✅ Xong</button></div>`;
+  const tc = traceCanvas($('tbox'), U.L, 240, () => S.done);
+  $('bClear').onclick = () => { if (!S.done) tc.clear(); };
   $('bSkip').onclick = () => { if (!S.done) grade(false, 'Lần sau bé tô nhé ✏️'); };
   $('bDone').onclick = () => {
     if (S.done) return;
-    const md = mg.getImageData(0, 0, W, H).data, id = ig.getImageData(0, 0, W, H).data;
-    let total = 0, hit = 0, inkAll = 0, inkOut = 0;
-    for (let i = 3; i < md.length; i += 16) {
-      const m = md[i] > 128, k = id[i] > 0;
-      if (m) { total++; if (k) hit++; }
-      if (k) { inkAll++; if (!m) inkOut++; }
-    }
-    const cov = total ? hit / total : 0, out = inkAll ? inkOut / inkAll : 1;
-    if (cov >= 0.5 && out < 0.6) { grade(true, 'Tô đẹp quá! ✨'); say(it.say); }
-    else { $('feedback').className = 'fb bad'; $('feedback').textContent = cov < 0.5 ? 'Bé tô theo nét chấm cho kín chữ nhé ✏️' : 'Bé tô gọn trong nét chấm nhé ✏️'; }
+    const r = tc.check();
+    if (r === 'ok') { grade(true, 'Tô đẹp quá! ✨'); say(it.say); }
+    else { $('feedback').className = 'fb bad'; $('feedback').textContent = r; }
   };
 }
 
@@ -748,18 +888,22 @@ const INS = ['Nghe và chọn hình đúng', 'Nghe và chọn từ đúng', 'Ngh
   'Nhìn hình, nói cả câu', 'Đọc từ và chọn hình đúng', 'Nhìn hình, chọn từ điền vào chỗ trống', 'Đọc câu và chọn hình đúng',
   'Chọn chữ cái còn thiếu', 'Xếp chữ thành từ đúng', 'Tô chữ cái theo nét chấm'];
 const slug = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const CLIPS = new Set([...WORDS.map(x => 'en/' + slug(x.w)), ...SENTS.map(x => 'en/' + slug(x.s)), ...INS.map(s => 'vi/' + slug(s))]);
+const LETTERS_USED = [...new Set(WORDS.flatMap(x => x.w.split('')))].sort();   // file audio/en/letter-<chữ>.m4a để đánh vần
+const CLIPS = new Set([...WORDS.map(x => 'en/' + slug(x.w)), ...SENTS.map(x => 'en/' + slug(x.s)), ...INS.map(s => 'vi/' + slug(s)),
+  ...LETTERS_USED.map(c => 'en/letter-' + c)]);
 const PLAYER = new Audio();
 let QUEUE = [], playerOk = false;
-function playClips(keys, fallback) {
+function playClips(keys, fallback, onClip, onDone) {
   QUEUE = keys.slice();
+  let n = 0;
   const nextClip = () => {
     const k = QUEUE.shift(); if (!k) return;
+    if (onClip) onClip(n++);
     PLAYER.src = `audio/${k}.m4a`;
     PLAYER.defaultPlaybackRate = PLAYER.playbackRate = k.startsWith('en/') && $('optSlow').checked ? .85 : 1;
     PLAYER.play().then(() => { playerOk = true; }).catch(() => {});
   };
-  PLAYER.onended = () => setTimeout(nextClip, 250);
+  PLAYER.onended = () => { if (QUEUE.length) setTimeout(nextClip, 250); else if (onDone) onDone(); };
   PLAYER.onerror = () => { QUEUE = []; fallback(); };
   nextClip();
 }
@@ -776,6 +920,15 @@ function say(text, lang = 'en') {
   const dir = lang === 'en' ? 'en/' : 'vi/', whole = dir + slug(text), parts = text.split(/,\s*/).map(p => dir + slug(p));
   const keys = CLIPS.has(whole) ? [whole] : parts.every(k => CLIPS.has(k)) ? parts : null;
   if (keys) playClips(keys, () => speak(text, lang)); else speak(text, lang);
+}
+/* Đánh vần: đọc từng chữ cái (chữ đang đọc sáng đỏ) rồi đọc cả từ */
+function spell(w, done) {
+  stopAll(true);
+  const spans = [...(($('pWord') || $('pSpellBox') || {}).children || [])];
+  const mark = i => spans.forEach((s, j) => s.classList.toggle('now', j === i));
+  const keys = [...w.split('').map(c => 'en/letter-' + c), 'en/' + slug(w)];
+  if (keys.every(k => CLIPS.has(k))) playClips(keys, () => speak(w.split('').join(', ') + '. ' + w, 'en'), mark, () => { mark(-1); if (done) done(); });
+  else speak(w.split('').join(', ') + '. ' + w, 'en');
 }
 function speak(text, lang) {
   if (!TTS) return;
