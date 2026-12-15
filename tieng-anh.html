@@ -56,6 +56,9 @@
   .emo{display:inline-block;line-height:1}
   .ic{width:1em;height:1em;vertical-align:-.1em}
 
+  .card.mic{border-color:var(--speak);background:var(--speak-soft)}
+  .card.mic .btn{background:var(--speak)}
+
   /* Học từ */
   .ucard{border-radius:var(--radius);border:3px solid var(--uh);background:var(--us);margin-bottom:18px;overflow:hidden}
   .uhead{background:var(--uh);padding:10px 16px;font-size:22px;font-weight:900;text-align:center}
@@ -174,6 +177,12 @@
   <section id="home">
     <h1>🇬🇧 Tiếng Anh Lớp 1</h1>
     <p class="sub">Global Success · Unit 1–7 · Luyện <b>Nghe – Nói – Đọc – Viết</b></p>
+
+    <div class="card mic hidden" id="micCard">
+      <p class="label">🎤 Cho phép micro để bé luyện Nói</p>
+      <p class="note" id="micNote" style="margin:0 0 12px">Máy cần nghe giọng bé để chấm phần Nói. Bấm nút dưới rồi chọn <b>“Cho phép”</b>.</p>
+      <button class="btn block" id="micBtn">🎤 Cho phép micro</button>
+    </div>
 
     <div class="card">
       <p class="label">1. Chọn bài (chọn được nhiều Unit)</p>
@@ -987,6 +996,39 @@ function stopAll(keepMic) {
   if (!PLAYER.paused) PLAYER.pause();
   if (!keepMic && REC) { try { REC.abort(); } catch (e) {} REC = null; }
 }
+/* ---------- Xin quyền micro ngay khi mở trang (cho phần Nói) ----------
+   Chrome / Android tự hiện hộp hỏi; iPad Safari thường chỉ hỏi sau 1 lần chạm nên luôn có nút bấm.
+   Đã cho phép thì ẩn ô này; bị chặn thì hướng dẫn mở lại trong cài đặt. */
+const MIC_BLOCKED = 'Micro đang bị chặn. <b>iPad / iPhone:</b> bấm <b>aA</b> trên thanh địa chỉ → Cài đặt trang web → Micro → Cho phép (hoặc Cài đặt → Safari → Micro). '
+  + '<b>Android:</b> bấm biểu tượng 🔒 cạnh địa chỉ trang → Quyền → Micro → Cho phép. Xong tải lại trang.';
+function micDone(state) {
+  if (state === 'granted') { $('micCard').classList.add('hidden'); return; }
+  $('micCard').classList.remove('hidden');
+  if (state === 'denied') $('micNote').innerHTML = MIC_BLOCKED;
+}
+async function askMic(auto) {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio:true });
+    s.getTracks().forEach(t => t.stop());   // chỉ để xin quyền, tắt micro ngay
+    micDone('granted');
+  } catch (e) {
+    // lúc tự hỏi khi mở trang, Safari từ chối vì chưa có lần chạm: chưa phải bị chặn, giữ nút cho bé bấm
+    micDone(auto ? 'prompt' : (e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'denied' : 'prompt'));
+  }
+}
+(async () => {
+  if (!SR || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;   // máy không chấm giọng được thì không cần micro
+  let st = 'prompt';
+  try {
+    const p = await navigator.permissions.query({ name:'microphone' });
+    st = p.state; p.onchange = () => micDone(p.state);
+  } catch (e) {}
+  if (st === 'granted') return;
+  micDone(st);
+  if (st !== 'denied') askMic(true);
+})();
+$('micBtn').onclick = () => askMic(false);
+
 refreshHome();
 </script>
 </body>
